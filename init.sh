@@ -1,4 +1,6 @@
 #!/bin/bash
+# ESTE ARCHIVO YA NO SE UTILIZA AL MOMENTO DE INICIALIZAR EL CONTENEDOR
+
 # ==============================================================
 # Script de inicialización para InfluxDB 2.7 en entorno Docker
 # Crea usuario administrador, organización, bucket y token
