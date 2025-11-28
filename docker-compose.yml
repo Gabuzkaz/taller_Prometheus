@@ -1,0 +1,126 @@
+services:
+  # --- Apache Kafka (modo KRaft, sin Zookeeper) ---
+
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - ./data/kafka:/var/lib/kafka/data
+    networks:
+      - iot-net
+
+  # ================================
+  #  INFLUXDB (YA NO SE USA)
+  # ================================
+  #
+  # influxdb:
+  #   image: influxdb:2.7
+  #   container_name: influxdb
+  #   ports:
+  #     - "8086:8086"
+  #   environment:
+  #     - DOCKER_INFLUXDB_INIT_MODE=setup
+  #     - DOCKER_INFLUXDB_INIT_USERNAME=admin
+  #     - DOCKER_INFLUXDB_INIT_PASSWORD=admin123
+  #     - DOCKER_INFLUXDB_INIT_ORG=iot-org
+  #     - DOCKER_INFLUXDB_INIT_BUCKET=iot-data
+  #     - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=admin-token
+  #   volumes:
+  #     - ./monitoring/influxdb/data:/var/lib/influxdb2
+  #   networks:
+  #     - iot-net
+
+  # --- INFLUX INIT (TAMPOCO SE USA) ---
+  #
+  # influxdb-init:
+  #   image: influxdb:2.7
+  #   container_name: influxdb-init
+  #   entrypoint: ["/bin/bash", "/init.sh"]
+  #   volumes:
+  #     - ./init.sh:/init.sh
+  #   depends_on:
+  #     - influxdb
+  #   networks:
+  #     - iot-net
+
+
+  # ================================
+  #   PROMETHEUS (NUEVO)
+  # ================================
+  prometheus:
+    image: prom/prometheus
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - iot-net
+
+
+  # ================================
+  #  GRAFANA (SIGUE IGUAL, SOLO QUE YA NO ESPERA A INFLUXDB)
+  # ================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - iot-net
+
+
+  # --- Productor de datos ---
+  producer:
+    build: ./producer
+    container_name: producer
+    depends_on:
+      - kafka
+    networks:
+      - iot-net
+
+  # ================================
+  #  CONSUMER (IMPORTANTE)
+  # ================================
+  # Quitamos la dependencia de InfluxDB
+  # Lo dejaré comentado para que veas el cambio:
+  #
+  # depends_on:
+  #   - kafka
+  #   - influxdb
+  #
+  consumer:
+    build: ./consumer
+    container_name: consumer
+    depends_on:
+      - kafka
+      - prometheus   # ← NO es obligatorio, pero ayuda al orden del arranque
+    networks:
+      - iot-net
+
+# --- Red compartida por todos los servicios ---
+networks:
+  iot-net:
+    driver: bridge
